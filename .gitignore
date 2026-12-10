@@ -1,0 +1,30 @@
+# Allow-list: ignore everything, then admit only code, docs and aggregate summaries.
+# MIMIC-III-derived data (cohort caches, per-stay predictions, model checkpoints) must never be
+# committed: the PhysioNet credentialed data use agreement forbids redistributing them.
+*
+!*/
+
+!.gitignore
+!README.md
+!requirements.txt
+
+!experiments/*.py
+
+# Aggregate metrics only (cohort counts, pooled AUROC/AUPRC, bootstrap CIs); no per-stay values.
+!experiments/results/summary_h0_iid.json
+!experiments/results/summary_h0_label.json
+!experiments/results/summary_h0_case.json
+
+# Never, even if a rule above is widened later
+experiments/results/cache/
+experiments/results/pre/
+experiments/results/down/
+experiments/results/probe/
+experiments/results/archive*/
+*.npz
+*.npy
+*.pt
+*.csv
+__pycache__/
+manuscript/
+data/
