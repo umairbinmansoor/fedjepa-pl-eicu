@@ -98,7 +98,7 @@ You are signed in to the Kaggle CLI (account `umairbmansoor`). This project gets
 | M0 | Add `PHYSIONET_USER` / `PHYSIONET_PASS` as Kaggle Secrets | 5 minutes in the Kaggle UI | — |
 | M1 | Dry run of the whole pipeline on the eICU demo (CPU) | — | — |
 | M2 | Full eICU cohort with an aggregate report: eligible hospitals, stays, prevalence by hospital | — | Task framing (§2.3); eligibility thresholds |
-| M3 | Freeze and commit `frozen_config.json` | Approve the config | Go / no-go for the main grid |
+| M3 | Freeze and commit `frozen_config.json` — **done 2026-12-18, commit 05b9490 (branch eicu-preregistration)** | Approve the config | Go / no-go for the main grid |
 | M4 | Main grid (K ∈ {5, 10, 20}) and the aggregator study on GPU | Kaggle quota | — |
 | M5 | MIMIC-IV cohort and one frozen external evaluation | MIMIC-IV access | — |
 | M6 | Analysis, figures, first paper draft | — | Target journal |

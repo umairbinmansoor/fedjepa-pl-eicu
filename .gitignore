@@ -36,3 +36,7 @@ data/
 !eicu/kaggle/**/run_template.py
 !eicu/kaggle/**/cohort.R
 !eicu/kaggle/**/kernel-metadata.json
+!eicu/kaggle/grid/make_kernel.py
+!eicu/kaggle/grid/bench.py
+# generated grid kernels embed a copy of experiments/*.py; regenerate with make_kernel.py
+eicu/kaggle/grid/*/

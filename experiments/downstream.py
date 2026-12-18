@@ -49,6 +49,12 @@ STU_RHOS = [0.1, 0.3]             # extra rho for the student, for the sensitivi
 STU_XGB = ["raw", "jepa_avg3"]    # labellers whose pseudo-labels also train local XGBoost
 FT_FRACS = [0.03, 0.12, 1.0]      # fine-tuning is the costly condition; three budgets
 FT_ROUNDS, FT_STEPS = 20, 10      # 200 local steps per hospital
+if os.environ.get("FEDJEPA_DATA") == "eicu":   # frozen_config v1.0 (real hospitals)
+    FRACS = [0.01, 0.03, 0.06, 0.12, 0.25, 1.0]
+    ENCODERS = {name: (pt, algo, "_R40E3") for name, (pt, algo) in {
+        "jepa_avg3": ("jepa", "fedavg"), "jepa_cen3": ("jepa", "central"), "mae_avg3": ("mae", "fedavg"),
+        "con_avg3": ("contrast", "fedavg"), "jepa_prox3": ("jepa", "fedprox"), "jepa_ln3": ("jepa", "fedln")}.items()}
+    FT_REPS = []                  # fine-tuning variants dropped; Fed-TCN (ft:scratch) is kept
 
 
 def label_subset(site_tr, frac, draw, fold, K):
@@ -148,7 +154,8 @@ def run_job(job):
     from sklearn.metrics import average_precision_score
     from xgboost import XGBClassifier
 
-    from common import K, RES, pre_path, prepare
+    from common import EICU, RES, pre_path, prepare
+    from fl import device
     from data import pool
     from fl import fed_train
     from models import Classifier, TCNEncoder, encode
@@ -169,7 +176,7 @@ def run_job(job):
 
     t0 = time.time()
     P = prepare(horizon, fold, regime)
-    Z, m, y, subj, tr, te, site = P["Z"], P["m"], P["y"], P["subj"], P["tr"], P["te"], P["site"]
+    Z, m, y, subj, tr, te, site, K = P["Z"], P["m"], P["y"], P["subj"], P["tr"], P["te"], P["site"], P["K"]
     s_tr, s_te = site[tr], site[te]
     log(f"{tag}: train {len(tr)} ({y[tr].sum()} pos) test {len(te)} ({y[te].sum()} pos)")
 
@@ -194,12 +201,12 @@ def run_job(job):
         return enc
 
     for name, (pretext, algo, suffix) in ENCODERS.items():
-        path = pre_path(horizon, pretext, algo, "none" if algo == "central" else regime, fold)
+        path = pre_path(horizon, pretext, algo, "none" if algo == "central" and not EICU else regime, fold)
         path = path.replace(".pt", suffix + ".pt")
         if not os.path.exists(path):
             log(f"  missing {path}; skipping {name}")
             continue
-        st = torch.load(path, weights_only=False)
+        st = torch.load(path, weights_only=False, map_location="cpu")
         if "personal" in st:  # each stay is represented by its own hospital's encoder
             R = np.zeros((len(y), 2 * ENC_KW["latent"]), np.float32)
             RV = np.zeros((N_VIEWS, len(tr), R.shape[1]), np.float32)
@@ -236,7 +243,7 @@ def run_job(job):
     Fr = reps["raw"]
     std_raw = fed_standardise(Fr, tr)
     Rtr_s, Rte_s = std_raw(Fr[tr]), std_raw(Fr[te])
-    if "iforest|0|0" not in preds:
+    if "iforest|0|0" not in preds and not EICU:  # anomaly baselines dropped for eICU
         p_if, p_lof, p_pca = np.zeros(len(te)), np.zeros(len(te)), np.zeros(len(te))
         for k in range(K):
             a, b = tr[s_tr == k], np.where(s_te == k)[0]
@@ -325,7 +332,7 @@ def run_job(job):
                         else:
                             p[bk] = yk.mean()
                     preds[f"stuxgb:{rep}|{key}"] = p
-                if rep == FT_REPS[0] and frac in cfg["ft_fracs"]:
+                if FT_REPS and rep == FT_REPS[0] and frac in cfg["ft_fracs"]:
                     reps["_pl_" + key] = (Ia, ya, wa)
 
             # raw-descriptor baselines: local only, pooled (non-private), label spreading
@@ -349,7 +356,7 @@ def run_job(job):
                     p_lr[b] = p_xgb[b] = ya_.mean()
                 # label spreading over the site's own labelled + unlabelled stays
                 ak = np.where(s_tr == k)[0]
-                if ya_.sum() > 0 and frac < 1.0:
+                if ya_.sum() > 0 and frac < 1.0 and not EICU:  # label spreading dropped for eICU
                     sc = StandardScaler().fit(Ftr_raw[ak])
                     yy = np.full(len(ak), -1)
                     yy[np.isin(ak, a)] = y[tr][ak[np.isin(ak, a)]]
@@ -361,8 +368,11 @@ def run_job(job):
                     p_lp[b] = p_lr[b]
             preds[f"local_lr:raw|{key}"], preds[f"local_xgb:raw|{key}"] = p_lr, p_xgb
             preds[f"lp_local:raw|{key}"] = p_lp
-            preds[f"cen_lr:raw|{key}"] = lr().fit(Ftr_raw[L], yl).predict_proba(Fte_raw)[:, 1]
-            preds[f"cen_xgb:raw|{key}"] = xgb(yl).fit(Ftr_raw[L], yl).predict_proba(Fte_raw)[:, 1]
+            if 0 < yl.sum() < len(yl):
+                preds[f"cen_lr:raw|{key}"] = lr().fit(Ftr_raw[L], yl).predict_proba(Fte_raw)[:, 1]
+                preds[f"cen_xgb:raw|{key}"] = xgb(yl).fit(Ftr_raw[L], yl).predict_proba(Fte_raw)[:, 1]
+            else:  # one class in the whole federation's labels: only the prevalence can be predicted
+                preds[f"cen_lr:raw|{key}"] = preds[f"cen_xgb:raw|{key}"] = np.full(len(te), yl.mean())
             save_partial()
             log(f"  {key}: labelled {len(L)} ({yl.sum()} pos) probes/PL done {time.time() - t0:.0f}s")
 
@@ -385,7 +395,7 @@ def run_job(job):
 
                 def loss_fn(mod, bt, g):
                     lo = torch.nn.functional.binary_cross_entropy_with_logits(
-                        mod(bt["x"], bt["v"]), bt["y"], pos_weight=torch.tensor(pw), reduction="none")
+                        mod(bt["x"], bt["v"]), bt["y"], pos_weight=torch.tensor(pw, device=bt["y"].device), reduction="none")
                     return (lo * bt["w"]).sum() / bt["w"].sum()
 
                 # encoder lr 1e-4 when pretrained, 1e-3 from scratch; head 1e-3 (BioBIS)
@@ -400,7 +410,10 @@ def run_job(job):
                                        groups=groups)
                 glob.eval()
                 with torch.no_grad():
-                    return torch.sigmoid(glob(torch.from_numpy(Z[te]), torch.from_numpy(m[te]))).numpy()
+                    dev = next(glob.parameters()).device
+                    return np.concatenate([torch.sigmoid(glob(torch.from_numpy(Z[te][i:i + 4096]).to(dev),
+                                                              torch.from_numpy(m[te][i:i + 4096]).to(dev))).cpu().numpy()
+                                           for i in range(0, len(te), 4096)])
 
             ones = np.ones(len(L))
             if f"ft:scratch|{key}" not in preds:
@@ -435,8 +448,8 @@ if __name__ == "__main__":
     ap.add_argument("--procs", type=int, default=2)
     a = ap.parse_args()
     cfg = dict(fracs=a.fracs, ft_fracs=a.ft_fracs, draws=a.draws, rho=a.rho, w_pl=a.w_pl)
-    from common import build_cache
-    for h in a.horizons:
+    from common import EICU, build_cache
+    for h in ([] if EICU else a.horizons):
         build_cache(h)
     js = [(h, r, f, cfg) for h in a.horizons for f in a.folds for r in a.regimes]
     with Pool(a.procs) as p:

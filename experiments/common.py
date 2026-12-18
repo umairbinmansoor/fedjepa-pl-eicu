@@ -49,12 +49,71 @@ def prepare(horizon, fold, regime):
     the exact aggregate of per-hospital sums and sums of squares, so no
     individual record leaves a site. The unstandardised tensor is needed only
     to assign hospitals and is not returned."""
+    if EICU:
+        return prepare_eicu(fold, regime)
     X, m, y, ids, subj = cohort(horizon)
     tr, te = folds(y, subj)[fold]
     mu, sd = fit_scaler(X, m, rows=tr)
     Z = apply_scaler(X, m, mu, sd)
     site = assign(regime, y, subj, X, m, tr, te, seed=fold) if regime != "none" else np.zeros(len(y), int)
-    return dict(Z=Z, m=m, y=y, ids=ids, subj=subj, tr=tr, te=te, site=site)
+    return dict(Z=Z, m=m, y=y, ids=ids, subj=subj, tr=tr, te=te, site=site, K=K)
+
+
+# ------------------------------------------------------------------ eICU (real hospitals)
+# FEDJEPA_DATA=eicu switches every stage to the eICU tensors built by the Kaggle kernel
+# fedjepa-eicu-tensors, following eicu/frozen_config.json v1.0. A regime is then a federation
+# name "k{K}d{d}": K real hospitals drawn with seed d. The MIMIC path above is unchanged.
+EICU = os.environ.get("FEDJEPA_DATA") == "eicu"
+EICU_DIR = os.environ.get("FEDJEPA_EICU_DIR", "/kaggle/input/fedjepa-eicu-tensors")
+FEDERATIONS = [f"k{k}d{d}" for k in (5, 10, 20) for d in (0, 1, 2)]
+
+
+@functools.lru_cache(maxsize=1)
+def eicu_meta():
+    with np.load(os.path.join(EICU_DIR, "meta.npz")) as d:
+        return {k: d[k] for k in d.files}
+
+
+def federation(name):
+    """Hospital ids of federation k{K}d{d}: drawn without replacement, stratified by
+    hospital-size tercile (stays). Each tercile gives K // 3 hospitals; the K % 3 extra
+    places go to terciles in a random order. Seed d."""
+    K, d = (int(x) for x in name[1:].split("d"))
+    hosp, n = np.unique(eicu_meta()["hospital"], return_counts=True)
+    order = hosp[np.argsort(n, kind="stable")]
+    terc = np.array_split(order, 3)
+    rng = np.random.default_rng(d)
+    alloc = [K // 3] * 3
+    for t in rng.permutation(3)[:K % 3]:
+        alloc[t] += 1
+    return np.sort(np.concatenate([rng.choice(terc[t], alloc[t], replace=False) for t in range(3)]))
+
+
+def eicu_folds(y, subj, site, K, seed=0):
+    """5-fold CV inside every hospital, grouped by patient, stratified by label."""
+    from sklearn.model_selection import StratifiedGroupKFold
+    te_of = np.zeros(len(y), int)
+    for k in range(K):
+        ik = np.where(site == k)[0]
+        sgk = StratifiedGroupKFold(n_splits=N_FOLDS, shuffle=True, random_state=seed)
+        for f, (_, te) in enumerate(sgk.split(np.zeros(len(ik)), y[ik], subj[ik])):
+            te_of[ik[te]] = f
+    return [(np.where(te_of != f)[0], np.where(te_of == f)[0]) for f in range(N_FOLDS)]
+
+
+def prepare_eicu(fold, regime):
+    meta = eicu_meta()
+    hosp = federation(regime)
+    idx = np.where(np.isin(meta["hospital"], hosp))[0]
+    X = np.asarray(np.load(os.path.join(EICU_DIR, "X.npy"), mmap_mode="r")[idx])
+    m = np.asarray(np.load(os.path.join(EICU_DIR, "mask.npy"), mmap_mode="r")[idx])
+    y, subj, ids = meta["y"][idx], meta["subj"][idx], meta["stay"][idx]
+    site = np.searchsorted(hosp, meta["hospital"][idx])
+    tr, te = eicu_folds(y, subj, site, len(hosp))[fold]
+    mu, sd = fit_scaler(X, m, rows=tr)
+    Z = apply_scaler(X, m, mu, sd)
+    del X
+    return dict(Z=Z, m=m, y=y, ids=ids, subj=subj, tr=tr, te=te, site=site, K=len(hosp), hospitals=hosp)
 
 
 def pre_path(horizon, pretext, algo, regime, fold):

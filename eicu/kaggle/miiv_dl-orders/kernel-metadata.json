@@ -1,0 +1,13 @@
+{
+  "id": "umairbmansoor/fedjepa-miiv-dl-orders",
+  "title": "fedjepa-miiv-dl-orders",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": []
+}

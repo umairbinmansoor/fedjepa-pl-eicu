@@ -25,7 +25,7 @@ ENC_KW = dict(ch=64, latent=64, causal=False)  # BioBIS: ch=128; halved for CPU-
 def drop_variables(x, p, n_desc, gen):
     """Zero all descriptors of a random p fraction of variables, per stay."""
     B, T, D = x.shape
-    drop = torch.rand(B, D // n_desc, generator=gen) < p
+    drop = (torch.rand(B, D // n_desc, generator=gen) < p).to(x.device)
     keep = (~drop).repeat_interleave(n_desc, dim=1)[:, None, :].float()
     return x * keep, drop.repeat_interleave(n_desc, dim=1)
 
@@ -98,7 +98,7 @@ class ContrastiveObjective(nn.Module):
         sim = z @ z.t() / self.tau
         sim.fill_diagonal_(float("-inf"))
         n = len(x)
-        target = torch.cat([torch.arange(n, 2 * n), torch.arange(n)])
+        target = torch.cat([torch.arange(n, 2 * n), torch.arange(n)]).to(sim.device)
         return F.cross_entropy(sim, target)
 
     def after_step(self, progress):

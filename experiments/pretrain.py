@@ -22,7 +22,7 @@ def run_job(job):
     horizon, pretext, algo, regime, fold, rounds, local_epochs = job
     import torch
     torch.set_num_threads(1)
-    from common import K, cohort, pre_path, prepare
+    from common import cohort, pre_path, prepare
     from fl import fed_train
     from pretext import OBJECTIVES
 
@@ -40,7 +40,7 @@ def run_job(job):
 
     t0 = time.time()
     P = prepare(horizon, fold, regime)
-    Z, m, tr, site = P["Z"], P["m"], P["tr"], P["site"]
+    Z, m, tr, site, K = P["Z"], P["m"], P["tr"], P["site"], P["K"]
     in_dim = Z.shape[-1]
     # slice out the training stays (pooled, or one block per hospital), then free the cohort
     if algo == "central":
@@ -78,11 +78,23 @@ def run_job(job):
         res = dict(glob=g.downstream_encoder().state_dict(), hist=hist)
         if algo == "fedln":
             res["personal"] = [p.downstream_encoder().state_dict() for p in pers]
+    res = _to_cpu(res)  # checkpoints load on any machine
     res["seconds"] = time.time() - t0
     torch.save(res, out + ".tmp")
     os.replace(out + ".tmp", out)
     log(f"done {res['seconds']:.0f}s")
     return out
+
+
+def _to_cpu(o):
+    import torch
+    if isinstance(o, torch.Tensor):
+        return o.detach().cpu()
+    if isinstance(o, dict):
+        return {k: _to_cpu(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_to_cpu(v) for v in o]
+    return o
 
 
 def jobs(horizons, folds, plan, rounds, local_epochs=1, regimes=None, pretexts=None):
@@ -100,6 +112,10 @@ def jobs(horizons, folds, plan, rounds, local_epochs=1, regimes=None, pretexts=N
                 js += [(h, "jepa", a, r, f, rounds) for r in REGIMES for a in ["fedavg", "local"]]
             elif step == "fl":
                 js += [(h, "jepa", a, r, f, rounds) for r in REGIMES for a in ALGOS if a != "fedavg"]
+            elif step == "eicu":  # frozen_config v1.0: all encoders at E = 3; pooled reference per federation
+                js += [(h, p, a, r, f, rounds) for r in REGIMES
+                       for p, a in [("jepa", "fedavg"), ("jepa", "central"), ("mae", "fedavg"), ("contrast", "fedavg")]]
+                js += [(h, "jepa", a, r, f, rounds) for r in REGIMES if r.startswith("k10d") for a in ["fedprox", "fedln"]]
             elif step == "ssl":
                 js += [(h, p, "fedavg", r, f, rounds) for r in REGIMES for p in ["mae", "contrast"]]
     return [j + (local_epochs,) for j in js]
@@ -116,8 +132,8 @@ if __name__ == "__main__":
     ap.add_argument("--pretexts", nargs="+", default=None)
     ap.add_argument("--procs", type=int, default=2)  # two physical cores
     a = ap.parse_args()
-    from common import build_cache
-    for h in a.horizons:  # build the tensor cache once, before workers start
+    from common import EICU, build_cache
+    for h in ([] if EICU else a.horizons):  # build the tensor cache once, before workers start
         build_cache(h)
     js = jobs(a.horizons, a.folds, a.plan, a.rounds, a.local_epochs, a.regimes, a.pretexts)
     print(f"{len(js)} jobs", flush=True)

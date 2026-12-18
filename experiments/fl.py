@@ -18,11 +18,23 @@ Non-trainable state (the JEPA target encoder) is averaged, never optimised.
 from __future__ import annotations
 
 import copy
+import os
 import math
 
 import torch
 
 ALGOS = ["fedavg", "fedprox", "fedadam", "fedln", "fedema"]
+
+
+DEVICE = os.environ.get("FEDJEPA_DEVICE", "cpu")
+
+
+def device():
+    """Resolved per worker process: with FEDJEPA_DEVICE=cuda and several GPUs, worker
+    processes are spread over them by process id."""
+    if DEVICE == "cuda" and torch.cuda.is_available() and torch.cuda.device_count() > 1:
+        return f"cuda:{os.getpid() % torch.cuda.device_count()}"
+    return DEVICE
 
 
 def is_local_key(k):
@@ -63,7 +75,9 @@ def fed_train(make_model, loss_fn, client_data, rounds, lr=1e-3, weight_decay=0.
     """
     torch.manual_seed(seed)
     gen = torch.Generator().manual_seed(seed)
-    glob = make_model()
+    dev = device()
+    glob = make_model().to(dev)
+    client_data = [{k: v.to(dev) for k, v in d.items()} for d in client_data]
     clients = [Client(copy.deepcopy(glob), d, lr, weight_decay, groups) for d in client_data]
     active = [c for c in clients if c.n > 0]
     trainable = [k for k, p in glob.named_parameters() if p.requires_grad]

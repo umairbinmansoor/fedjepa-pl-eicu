@@ -90,6 +90,7 @@ def sample_masks(valid: torch.Tensor, gen: torch.Generator, p_tail=0.5, rmin=0.2
     With prob p_tail the block is the final hours (forecast-style); otherwise
     it is placed uniformly. At least one context bin is always kept; stays with
     a single valid bin get no target."""
+    dev, valid = valid.device, valid.cpu()
     B, T = valid.shape
     L = valid.sum(1)
     r = rmin + (rmax - rmin) * torch.rand(B, generator=gen)
@@ -102,7 +103,7 @@ def sample_masks(valid: torch.Tensor, gen: torch.Generator, p_tail=0.5, rmin=0.2
     s = start_valid + off
     pos = torch.arange(T)[None, :]
     target = (pos >= s[:, None]) & (pos < (s + k)[:, None]) & valid
-    return target
+    return target.to(dev)
 
 
 class JEPA(nn.Module):
@@ -127,7 +128,7 @@ class JEPA(nn.Module):
         if self.vital_drop > 0:
             # hide whole vital signs (all descriptors, all hours) from the context
             B, T, D = x.shape
-            drop = torch.rand(B, D // self.n_desc) < self.vital_drop
+            drop = (torch.rand(B, D // self.n_desc) < self.vital_drop).to(x.device)
             xc = x * (~drop).repeat_interleave(self.n_desc, dim=1)[:, None, :].float()
             if not self.time_mask:
                 target = valid & drop.any(1)[:, None]
