@@ -28,3 +28,11 @@ experiments/results/archive*/
 __pycache__/
 manuscript/
 data/
+
+# eICU study: pre-registered config, plan and Kaggle kernel code (no data, no credentials)
+!eicu/frozen_config.json
+!eicu/PLAN.md
+!eicu/kaggle/**/run.py
+!eicu/kaggle/**/run_template.py
+!eicu/kaggle/**/cohort.R
+!eicu/kaggle/**/kernel-metadata.json

@@ -1,0 +1,207 @@
+{
+  "status": "FROZEN 2026-12-18 (approved by the first author). Binding for all eICU training; the commit SHA that adds this status is reported in the paper.",
+  "version": "1.0",
+  "date": "2026-12-18",
+  "data": {
+    "federation_source": "eICU-CRD v2.0 (PhysioNet)",
+    "external_site": "MIMIC-IV (unseen site; never used for training, tuning or threshold choice)",
+    "toolkit": "ricu 0.6.3 concepts, identical for eICU and MIMIC-IV"
+  },
+  "cohort": {
+    "inclusion": {
+      "min_age_years": 18,
+      "min_icu_los_hours": 6
+    },
+    "label": {
+      "definition": "Sepsis-3 with antibiotics-only suspected infection (ricu susp_inf si_mode='abx') and SOFA rise >= 2 (ricu sep3, 1-hour grid)",
+      "reason": "Cultures are recorded at <10% of stays in 90% of eICU hospitals; strict Sepsis-3 leaves 48 usable cases",
+      "sensitivity_analysis": "Strict Sepsis-3 (si_mode='and') at the hospitals that record cultures; descriptive only",
+      "exclude_onset_before_hour": 4
+    },
+    "hospital_eligibility": {
+      "min_stays": 500,
+      "min_septic_stays": 10,
+      "counted_after": "inclusion criteria and early-onset exclusion",
+      "expected": {
+        "hospitals": 67,
+        "stays": 98727,
+        "septic": 11063
+      }
+    }
+  },
+  "task": {
+    "framing": "Replication of the MIMIC-III (JBI) design: one stay-level prediction per stay",
+    "case_window_end": "sepsis onset hour (horizon 0)",
+    "control_window_end": "matched hour: each control is assigned the onset hour of a randomly drawn case from the same hospital; if the control's stay is shorter, the end of its stay is used",
+    "control_matching_seed": 0,
+    "window_hours": 32,
+    "alignment": "right-aligned hourly bins, last position = window end",
+    "horizons": {
+      "main": [
+        0
+      ],
+      "secondary": [
+        6
+      ]
+    }
+  },
+  "features": {
+    "variables": "ricu/YAIB dynamic concepts: alb alp alt ast be bicar bili bili_dir bnd bun ca cai ck ckmb cl crea crp dbp fgn fio2 glu hgb hr inr_pt k lact lymph map mch mchc mcv methb mg na neut o2sat pco2 ph phos plt po2 ptt resp sbp temp tnt urine wbc",
+    "n_variables": 48,
+    "descriptors_per_variable": [
+      "mu",
+      "sigma",
+      "n",
+      "last",
+      "m",
+      "t"
+    ],
+    "standardisation": "training-fold moments, aggregated from per-hospital sums (no records leave a site)",
+    "student_raw_features": "masked mean + last time step of the standardised descriptors (2 x 6 x 48 = 576)",
+    "eicu_mapping_additions": {
+      "reason": "Feature-check kernel (2026-12-18, eligible stays): ricu reads temperature only from vitalPeriodic (5.8% of stays) and sbp/dbp only from arterial lines (24%). The same signals are charted elsewhere for 97-98% of stays.",
+      "temp": "ricu temp UNION nurseCharting 'Temperature (C)' (nursingchartvalue, numeric, kept if 25-45 C). Coverage 97.5%; >50% of stays at 64 of 67 hospitals",
+      "sbp": "ricu sbp UNION vitalAperiodic noninvasivesystolic. Coverage 99.7%",
+      "dbp": "ricu dbp UNION vitalAperiodic noninvasivediastolic",
+      "map": "ricu map UNION vitalAperiodic noninvasivemean (no-op if ricu already includes it)",
+      "hourly_aggregation": "values from both sources share the hourly bin; descriptors computed over all of them",
+      "external_site_check": "Confirm before freezing that ricu's MIMIC-IV temp/sbp/dbp include noninvasive and charted items, so both databases use the same definition"
+    }
+  },
+  "federation": {
+    "clients": "real eICU hospitals",
+    "sizes_K": [
+      5,
+      10,
+      20
+    ],
+    "federations_per_K": 3,
+    "draw": "without replacement within a federation, stratified by hospital size tercile (stays), seeds 0, 1, 2",
+    "evaluation": "5-fold cross-validation inside every hospital, grouped by patient (uniquepid), stratified by label (StratifiedGroupKFold, shuffle, seed 0)",
+    "label_budgets": [
+      0.01,
+      0.03,
+      0.06,
+      0.12,
+      0.25,
+      1.0
+    ],
+    "label_draws_per_fold": 3,
+    "zero_label_hospitals": "reported as a subgroup (H2) whenever a budget draw leaves a hospital with no confirmed case"
+  },
+  "pretraining": {
+    "objective": "JEPA (context encoder, EMA target encoder, predictor)",
+    "encoder": {
+      "type": "TCN",
+      "channels": 64,
+      "latent": 64,
+      "dilations": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "dropout": 0.1,
+      "causal": false
+    },
+    "predictor": {
+      "d": 64,
+      "layers": 2,
+      "heads": 4
+    },
+    "target_masks": {
+      "blocks_per_stay": 1,
+      "size_fraction": [
+        0.2,
+        0.5
+      ],
+      "p_final_hours": 0.5
+    },
+    "variable_dropout": 0.3,
+    "variance_weight": 1.0,
+    "ema": [
+      0.996,
+      1.0
+    ],
+    "optimiser": {
+      "name": "AdamW",
+      "lr": 0.001,
+      "weight_decay": 0.05
+    },
+    "batch_size": 32,
+    "aggregator_main": "FedAvg",
+    "rounds_R": 40,
+    "local_epochs_E": 3,
+    "aggregators_secondary": {
+      "K": 10,
+      "algos": [
+        "FedProx (mu=0.01)",
+        "FedLN"
+      ],
+      "local_epochs_E": 3
+    }
+  },
+  "pseudo_labelling": {
+    "views": 8,
+    "view_variable_drop": 0.2,
+    "rho": 0.5,
+    "pseudo_label_weight_w": 0.5,
+    "prevalence_estimate": "labelled prevalence across the federation",
+    "thresholds": "federation-wide quantiles from aggregated histograms: top rho*pi of unlabelled stays positive, bottom rho*(1-pi) negative",
+    "probe": "federated logistic regression, C = 1.0, L-BFGS up to 200 iterations",
+    "student": "federated logistic regression on the raw descriptors, same settings"
+  },
+  "comparators": {
+    "proposed": [
+      "FedJEPA-PL",
+      "FedJEPA-PL-XGB"
+    ],
+    "ablations": [
+      "FedJEPA probe",
+      "FedJEPA self-training",
+      "Raw-PL"
+    ],
+    "other_ssl": [
+      "Fed-MAE-PL",
+      "Fed-CL-PL"
+    ],
+    "supervised": [
+      "Fed-LR",
+      "Fed-TCN",
+      "Local-XGB",
+      "Local-LR"
+    ],
+    "non_private_references": [
+      "Pooled-XGB",
+      "Pooled-JEPA-PL"
+    ],
+    "xgboost": {
+      "n_estimators": 200,
+      "max_depth": 4,
+      "learning_rate": 0.1
+    },
+    "logistic_regression": {
+      "C": 1.0,
+      "max_iter": 5000,
+      "scaler": "standard"
+    },
+    "fed_tcn": {
+      "rounds": 20,
+      "local_steps": 10,
+      "batch_size": 64
+    }
+  },
+  "analysis": {
+    "primary_metric": "AUPRC on held-out patients, pooled over the federation's hospitals",
+    "secondary_metrics": [
+      "AUROC",
+      "per-hospital AUPRC",
+      "calibration slope"
+    ],
+    "primary_comparison": "FedJEPA-PL vs the best privacy-preserving comparator without JEPA, at the 3% budget",
+    "uncertainty": "mean and 95% interval over federations x folds x label draws; paired differences",
+    "external": "MIMIC-IV scored with the final federated model of each K, with no recalibration",
+    "rule": "Nothing in this file changes after any eICU main result is seen; anything added later is labelled exploratory"
+  },
+  "allowed_before_external_run": "Only the MIMIC-IV variable-mapping check in features.eicu_mapping_additions.external_site_check, which makes the external site use the same definitions; it uses no outcome data."
+}
