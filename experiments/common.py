@@ -113,6 +113,21 @@ def prepare_eicu(fold, regime):
     mu, sd = fit_scaler(X, m, rows=tr)
     Z = apply_scaler(X, m, mu, sd)
     del X
+    ext = os.environ.get("FEDJEPA_EXTERNAL")
+    if ext:  # unseen external site (MIMIC-IV): eICU fold scaler, site index K, appended to the test set only
+        em = np.load(os.path.join(ext, "meta.npz"), allow_pickle=True)
+        if "vars" in em and "vars" in meta:
+            assert list(em["vars"]) == list(meta["vars"]), "external variables differ"
+        me = np.load(os.path.join(ext, "mask.npy"))
+        Ze = apply_scaler(np.load(os.path.join(ext, "X.npy"), mmap_mode="r"), me, mu, sd)
+        n0 = len(y)
+        Z, m = np.concatenate([Z, Ze]), np.concatenate([m, me])
+        del Ze
+        y = np.concatenate([y, em["y"]])
+        subj = np.concatenate([subj, em["subj"] + subj.max() + 1])
+        ids = np.concatenate([ids, em["stay"]])
+        site = np.concatenate([site, np.full(len(em["y"]), len(hosp))])
+        te = np.concatenate([te, n0 + np.arange(len(em["y"]))])
     return dict(Z=Z, m=m, y=y, ids=ids, subj=subj, tr=tr, te=te, site=site, K=len(hosp), hospitals=hosp)
 
 

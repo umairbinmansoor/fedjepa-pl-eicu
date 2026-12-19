@@ -162,7 +162,7 @@ def run_job(job):
     from pretext import ENC_KW
 
     tag = f"h{horizon}_{regime}_f{fold}"
-    out_dir = os.path.join(RES, "down")
+    out_dir = os.path.join(RES, "down_ext" if os.environ.get("FEDJEPA_EXTERNAL") else "down")
     os.makedirs(out_dir, exist_ok=True)
     final = os.path.join(out_dir, f"preds_{tag}.npz")
     partial = os.path.join(out_dir, f"partial_{tag}.npz")
@@ -411,8 +411,8 @@ def run_job(job):
                 glob.eval()
                 with torch.no_grad():
                     dev = next(glob.parameters()).device
-                    return np.concatenate([torch.sigmoid(glob(torch.from_numpy(Z[te][i:i + 4096]).to(dev),
-                                                              torch.from_numpy(m[te][i:i + 4096]).to(dev))).cpu().numpy()
+                    return np.concatenate([torch.sigmoid(glob(torch.from_numpy(Z[te[i:i + 4096]]).to(dev),
+                                                              torch.from_numpy(m[te[i:i + 4096]]).to(dev))).cpu().numpy()
                                            for i in range(0, len(te), 4096)])
 
             ones = np.ones(len(L))

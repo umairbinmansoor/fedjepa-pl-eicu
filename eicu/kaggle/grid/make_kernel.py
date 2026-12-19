@@ -12,8 +12,11 @@ SRC = {json.dumps(src)}
 os.makedirs("/kaggle/working/code", exist_ok=True)
 for name, b in SRC.items():
     open("/kaggle/working/code/" + name, "wb").write(base64.b64decode(b))
-meta = glob.glob("/kaggle/input/**/meta.npz", recursive=True)[0]
+metas = glob.glob("/kaggle/input/**/meta.npz", recursive=True)
+meta = [p for p in metas if "miiv" not in p][0]
 env = dict(os.environ, FEDJEPA_DATA="eicu", FEDJEPA_EICU_DIR=os.path.dirname(meta), FEDJEPA_RES="/kaggle/working/results")
+ext = [p for p in metas if "miiv" in p]
+if ext: env["FEDJEPA_EXTERNAL"] = os.path.dirname(ext[0]); print("external site:", "MIMIC-IV", flush=True)
 for prev in glob.glob("/kaggle/input/**/results", recursive=True):   # resume from earlier runs' outputs
     subprocess.run(f"cp -rn {{prev}}/. /kaggle/working/results/", shell=True)
 CMDS = {json.dumps(cmds)}
