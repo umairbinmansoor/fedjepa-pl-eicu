@@ -49,7 +49,7 @@ def auroc(y, p):
     return float(roc_auc_score(y, p)) if 0 < y.sum() < len(y) else np.nan
 
 
-def unit_metrics(res_dir):
+def unit_metrics(res_dir, horizon=0):
     meta = eicu_meta()
     rows = []
     keys_wanted = set(METHODS.values())
@@ -60,7 +60,7 @@ def unit_metrics(res_dir):
         y_all, subj, site_all = meta["y"][idx], meta["subj"][idx], np.searchsorted(hosp, meta["hospital"][idx])
         folds = eicu_folds(y_all, subj, site_all, K)
         for f in range(N_FOLDS):
-            fn = glob.glob(os.path.join(res_dir, "**", f"preds_h0_{regime}_f{f}.npz"), recursive=True)
+            fn = glob.glob(os.path.join(res_dir, "**", f"preds_h{horizon}_{regime}_f{f}.npz"), recursive=True)
             fn = [p for p in fn if "down_ext" in p]
             if not fn:
                 print("missing", regime, f, flush=True)
@@ -102,8 +102,8 @@ def ci(v, B=2000, seed=0):
                 range95=[round(float(np.quantile(v, .025)), 4), round(float(np.quantile(v, .975)), 4)], n=len(v))
 
 
-def main(res_dir, out):
-    rows = unit_metrics(res_dir)
+def main(res_dir, out, horizon=0):
+    rows = unit_metrics(res_dir, horizon)
     inv = {v: k for k, v in METHODS.items()}
     U = defaultdict(dict)   # (K or 'all', frac) -> method -> {(regime, fold, draw): row}
     for r in rows:
@@ -148,10 +148,10 @@ def main(res_dir, out):
                 c = paired(g, fr, "FedJEPA-PL", b, m)
                 if c:
                     pairs.append(dict(K=g, frac=fr, vs=b, metric=m, **c))
-    json.dump(dict(config="eicu/frozen_config.json v1.0", units_scored=len(rows), primary=primary,
+    json.dump(dict(config="eicu/frozen_config.json v1.0", horizon=horizon, units_scored=len(rows), primary=primary,
                    summary=summary, paired_vs_FedJEPA_PL=pairs), open(out, "w"), indent=1, default=str)
     print("PRIMARY", json.dumps(primary, default=str), flush=True)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 0)

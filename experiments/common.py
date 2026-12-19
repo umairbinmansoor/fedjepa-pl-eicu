@@ -79,7 +79,12 @@ def federation(name):
     hospital-size tercile (stays). Each tercile gives K // 3 hospitals; the K % 3 extra
     places go to terciles in a random order. Seed d."""
     K, d = (int(x) for x in name[1:].split("d"))
-    hosp, n = np.unique(eicu_meta()["hospital"], return_counts=True)
+    fed_dir = os.environ.get("FEDJEPA_EICU_FED_DIR")  # h6: keep the h0 federations (hospital sizes from h0)
+    if fed_dir:
+        with np.load(os.path.join(fed_dir, "meta.npz")) as dd:
+            hosp, n = np.unique(dd["hospital"], return_counts=True)
+    else:
+        hosp, n = np.unique(eicu_meta()["hospital"], return_counts=True)
     order = hosp[np.argsort(n, kind="stable")]
     terc = np.array_split(order, 3)
     rng = np.random.default_rng(d)
