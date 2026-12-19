@@ -1,7 +1,8 @@
-"""Bundle experiments/*.py into one Kaggle script. Usage: python make_kernel.py <out_dir> <slug> <gpu 0/1> -- <shell commands>"""
+"""Bundle experiments/*.py into one Kaggle script. Usage: python make_kernel.py <out_dir> <slug> <gpu 0/1> [extra kernel sources...] -- <shell commands>"""
 import base64, glob, json, os, sys
 out, slug, gpu = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
 cmds = sys.argv[sys.argv.index("--") + 1:]
+extra = sys.argv[4:sys.argv.index("--")]
 here = os.path.dirname(os.path.abspath(__file__))
 src = {os.path.basename(p): base64.b64encode(open(p, "rb").read()).decode()
        for p in sorted(glob.glob(os.path.join(here, "..", "..", "..", "experiments", "*.py")))}
@@ -26,6 +27,6 @@ os.makedirs(out, exist_ok=True)
 open(os.path.join(out, "run.py"), "w", encoding="utf-8", newline="\n").write(body)
 json.dump({"id": f"umairbmansoor/{slug}", "title": slug, "code_file": "run.py", "language": "python",
            "kernel_type": "script", "is_private": True, "enable_gpu": gpu, "enable_internet": False,
-           "dataset_sources": [], "competition_sources": [], "kernel_sources": ["umairbmansoor/fedjepa-eicu-tensors"]},
+           "dataset_sources": [], "competition_sources": [], "kernel_sources": ["umairbmansoor/fedjepa-eicu-tensors"] + [f"umairbmansoor/{e}" for e in extra]},
           open(os.path.join(out, "kernel-metadata.json"), "w"), indent=2)
 print("wrote", out)
