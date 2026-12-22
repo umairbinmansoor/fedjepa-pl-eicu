@@ -4,7 +4,7 @@ Status: draft, 17 Dec 2026. The decisions taken so far are marked **[decided]**;
 
 ## 1. Goal
 
-This is a new, stand-alone paper **[decided]**. It tests federated label transfer on real hospitals instead of hospitals simulated from one database. Possible targets are IEEE JBHI or npj Digital Medicine. The JBI submission (simulated MIMIC-III hospitals) stays under review. If JBI asks for real-data validation, a subset of these results can answer it.
+This is a new, stand-alone paper **[decided]**. It tests federated label transfer on real hospitals instead of hospitals simulated from one database. Possible targets are IEEE JBHI or npj Digital Medicine.
 
 The paper tests four claims, set before any eICU result is seen:
 
@@ -33,13 +33,13 @@ Under real feature shift, the aggregator comparison (FedAvg vs FedProx vs FedLN)
 - Using the same code for both databases means the external MIMIC-IV site uses an identical feature and label definition.
 - Inclusion criteria (to be confirmed in code against the YAIB cohort scripts): adults; ICU stay of at least 6 h; enough measurements; sepsis onset not in the first hours of the stay.
 - Hospital eligibility, following Moor et al. 2023: the hospital records cultures and antibiotics for a minimum share of its stays; it has at least 200 eligible stays; and it has at least 10 septic stays. The exact thresholds go into the frozen config (§5) before any model is trained.
-- Features: the harmonised ricu/YAIB vitals and labs (about 50 dynamic variables, plus age, sex, height and weight). Same hourly descriptors and 32-hour window as the JBI paper.
+- Features: the harmonised ricu/YAIB vitals and labs (about 50 dynamic variables, plus age, sex, height and weight). Same hourly descriptors and 32-hour window as the MIMIC-III study.
 - **[decided at M2, 2026-12-18]** Cohort results and choices (aggregates from the full eICU-CRD 2.0 cohort kernel):
   - 200,859 stays / 139,367 patients / 208 hospitals; 183,910 adult stays with LOS >= 6 h.
   - Strict Sepsis-3 (antibiotics AND cultures) is unusable: 90% of hospitals record no cultures, leaving 48 non-early cases. **Main label = antibiotics-only Sepsis-3** (SOFA rise >= 2 plus antibiotics); strict Sepsis-3 is reported only as a sensitivity check where cultures are recorded. The missing cultures are a stated limitation.
   - Antibiotics-only: 37,925 septic, of whom 25,377 have onset in the first 4 ICU hours and are excluded -> 158,533 stays, 12,548 septic (7.9%).
   - **Eligibility = >= 500 stays and >= 10 septic stays** -> 67 hospitals, 98,727 stays, 11,063 septic. Hospitals without antibiotic records drop out automatically.
-  - **Framing = same as the MIMIC/JBI paper** (stay-level prediction at the onset hour, controls at a matched time), so eICU is a direct replication.
+  - **Framing = same as the MIMIC-III study** (stay-level prediction at the onset hour, controls at a matched time), so eICU is a direct replication.
   - All 48 YAIB features load. Coverage is low for temp (10%), sbp/dbp (25%) and several rare labs; check the temperature and noninvasive blood pressure mapping before freezing the config.
 
 ## 3. Federation design
@@ -51,7 +51,7 @@ Under real feature shift, the aggregator comparison (FedAvg vs FedProx vs FedLN)
 
 ## 4. Methods compared
 
-The comparator set is the JBI one, trimmed to what earned its place:
+The comparator set is that of the MIMIC-III study, trimmed to what earned its place:
 
 | Group | Conditions |
 |---|---|
@@ -62,9 +62,9 @@ The comparator set is the JBI one, trimmed to what earned its place:
 | Non-private references | Pooled-XGB, Pooled-JEPA-PL |
 | Aggregators (K = 10, secondary) | FedAvg, FedProx, FedLN, all at E = 3 |
 
-Dropped: anomaly detectors, label spreading and the fine-tuning variants. They were clearly inferior in the JBI study and cost GPU time.
+Dropped: anomaly detectors, label spreading and the fine-tuning variants. They were clearly inferior in the MIMIC-III study and cost GPU time.
 
-## 5. Pre-registration (the fix for the JBI limitation)
+## 5. Pre-registration (the fix for a limitation of the MIMIC-III study)
 
 1. Before the first eICU training run, every hyperparameter is written to `eicu/frozen_config.json` and committed to git. Its SHA is recorded in the paper. This covers: encoder and JEPA settings; E = 3, R = 40; ρ = 0.5 and w = 0.5; the probe and student; and the eligibility thresholds.
 2. Nothing in that file changes after main results are seen. Any later analysis is labelled exploratory.
@@ -82,7 +82,7 @@ You are signed in to the Kaggle CLI (account `umairbmansoor`). This project gets
 | `fedjepa-miiv-cohort` | R, CPU | Same ricu pipeline for MIMIC-IV | Private dataset |
 | `fedjepa-miiv-eval` | Python | One frozen external evaluation | Aggregate metrics JSON only |
 
-**Estimated GPU time.** The JBI runs took about 26 CPU-minutes each on 3,200 stays. A K = 10 federation has roughly 10–20k stays; on a T4 I expect about 3–6 minutes per pretraining run. The main grid (3 K × 3 draws × 5 folds × {JEPA, MAE, CL, pooled JEPA}) is about 180 runs, or 10–18 GPU hours. Add about 4 hours for the aggregator study. That is roughly 1–1.5 weeks of quota, with sessions checkpointed to survive the 12-hour limit.
+**Estimated GPU time.** The MIMIC-III runs took about 26 CPU-minutes each on 3,200 stays. A K = 10 federation has roughly 10–20k stays; on a T4 I expect about 3–6 minutes per pretraining run. The main grid (3 K × 3 draws × 5 folds × {JEPA, MAE, CL, pooled JEPA}) is about 180 runs, or 10–18 GPU hours. Add about 4 hours for the aggregator study. That is roughly 1–1.5 weeks of quota, with sessions checkpointed to survive the 12-hour limit.
 
 ## 7. Data-protection rules (PhysioNet agreement)
 
