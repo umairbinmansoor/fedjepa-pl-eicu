@@ -1,4 +1,4 @@
-"""All 44 biomarkers of the Split_1 cohort (BioBIS used 40).
+"""All 44 biomarkers of the Split_1 cohort.
 
 Cohort loading and hourly tensor construction for the Split_1 sepsis cohort.
 
@@ -28,7 +28,7 @@ FEATURE_GROUPS = {
                      "potassium", "sodium", "wbc"],
     "labs_moderate": ["albumin", "bilirubin", "inr", "lactate", "pt", "ptt",
                        "calcium_free", "creatinekinase", "ck_mb"],
-    # >99% missing; excluded in BioBIS, included here so every charted biomarker is used
+    # >99% missing; included here so every charted biomarker is used
     "labs_rare": ["bands", "fibrinogen", "ldh", "troponin_t"],
     "blood_gas": ["po2_bloodgas", "ph_bloodgas", "pco2_bloodgas", "so2_bloodgas"],
 }
@@ -36,7 +36,7 @@ FEATURE_GROUPS = {
 VITALS = [f for grp in FEATURE_GROUPS.values() for f in grp]
 DESC = ["mu", "sigma", "n", "last", "m", "t"]
 N_DESC = len(DESC)
-T_MAX = 32  # BioBIS used 48; 32 keeps 96% of stays whole and cuts CPU cost by a third
+T_MAX = 32  # 32 keeps 96% of stays whole and cuts CPU cost by a third
 
 
 def load_cohort(horizon: int = 0, data_dir: str = DATA_DIR) -> pd.DataFrame:

@@ -1,42 +1,36 @@
-# Allow-list: ignore everything, then admit only code, docs and aggregate summaries.
-# MIMIC-III-derived data (cohort caches, per-stay predictions, model checkpoints) must never be
-# committed: the PhysioNet credentialed data use agreement forbids redistributing them.
+# Allow-list: ignore everything, then admit only code, docs and aggregate result files.
+# Data derived from eICU-CRD or MIMIC-IV (cohorts, tensors, per-stay predictions, model weights)
+# must never be committed: the PhysioNet data use agreements forbid redistributing them.
 *
 !*/
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/experiments/*.py
+!/eicu/frozen_config.json
+!/eicu/PLAN.md
+!/eicu/kaggle/**/run.py
+!/eicu/kaggle/**/run_template.py
+!/eicu/kaggle/**/cohort.R
+!/eicu/kaggle/**/kernel-metadata.json
+!/eicu/kaggle/grid/make_kernel.py
+!/eicu/kaggle/grid/bench.py
+!/manuscript_eicu/scripts/*.py
 
-!.gitignore
-!README.md
-!requirements.txt
-
-!experiments/*.py
-
-# Aggregate metrics only (cohort counts, pooled AUROC/AUPRC, bootstrap CIs); no per-stay values.
-!experiments/results/summary_h0_iid.json
-!experiments/results/summary_h0_label.json
-!experiments/results/summary_h0_case.json
+# Aggregates only (means, bootstrap intervals, counts per federation); no per-stay or per-hospital records
+!/eicu/results_backup/analysis_eicu_h0_v1.json
+!/eicu/results_backup/analysis_eicu_h6.json
+!/eicu/results_backup/analysis_eicu_h0_ftx.json
+!/eicu/results_backup/analysis_eicu_h6_ftx.json
+!/eicu/results_backup/label_counts_h0.json
+!/eicu/results_backup/label_counts_h6.json
 
 # Never, even if a rule above is widened later
-experiments/results/cache/
-experiments/results/pre/
-experiments/results/down/
-experiments/results/probe/
-experiments/results/archive*/
 *.npz
 *.npy
 *.pt
 *.csv
+*.csv.gz
 __pycache__/
-manuscript/
-data/
-
-# eICU study: pre-registered config, plan and Kaggle kernel code (no data, no credentials)
-!eicu/frozen_config.json
-!eicu/PLAN.md
-!eicu/kaggle/**/run.py
-!eicu/kaggle/**/run_template.py
-!eicu/kaggle/**/cohort.R
-!eicu/kaggle/**/kernel-metadata.json
-!eicu/kaggle/grid/make_kernel.py
-!eicu/kaggle/grid/bench.py
 # generated grid kernels embed a copy of experiments/*.py; regenerate with make_kernel.py
 eicu/kaggle/grid/*/

@@ -398,7 +398,7 @@ def run_job(job):
                         mod(bt["x"], bt["v"]), bt["y"], pos_weight=torch.tensor(pw, device=bt["y"].device), reduction="none")
                     return (lo * bt["w"]).sum() / bt["w"].sum()
 
-                # encoder lr 1e-4 when pretrained, 1e-3 from scratch; head 1e-3 (BioBIS)
+                # encoder lr 1e-4 when pretrained, 1e-3 from scratch; head 1e-3
                 lr_enc = 1e-4 if init_sd is not None else 1e-3
 
                 def groups(mod):

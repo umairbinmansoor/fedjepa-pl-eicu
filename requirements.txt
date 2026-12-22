@@ -1,4 +1,4 @@
-# Versions used for the reported experiments (Python 3.13, CPU only).
+# Versions of the local environment (Python 3.13). The Kaggle runs used the Kaggle image.
 torch==2.12.1
 numpy==2.5.0
 pandas==3.0.4

@@ -1,6 +1,6 @@
 """Aggregate downstream predictions per (horizon, regime).
 
-Pooled out-of-fold metrics as in BioBIS: draw d of every fold forms one
+Pooled out-of-fold metrics: draw d of every fold forms one
 complete prediction vector over the cohort; metrics are averaged over draws,
 and paired differences use a patient-level bootstrap in which both members of
 a pair are scored on the same resampled patients. Site-level metrics are

@@ -5,7 +5,7 @@ Every objective owns a TCN encoder `enc` of identical architecture and exposes
   loss(x, valid, gen) -> scalar loss
   after_step(progress)    progress in [0, 1] over the whole training run
   downstream_encoder()    encoder used to represent stays afterwards
-JEPA follows BioBIS (latent prediction, EMA target); MAE reconstructs the
+JEPA uses latent prediction with an EMA target; MAE reconstructs the
 hidden raw inputs; the contrastive objective (SimCLR-style InfoNCE) pulls two
 masked views of the same stay together. All three see the same corruption:
 a contiguous time block plus 30% of variables hidden.
@@ -19,7 +19,7 @@ import torch.nn.functional as F
 from data import T_MAX
 from models import JEPA, TCNEncoder, pool_torch, sample_masks
 
-ENC_KW = dict(ch=64, latent=64, causal=False)  # BioBIS: ch=128; halved for CPU-only federation
+ENC_KW = dict(ch=64, latent=64, causal=False)  # small encoder for CPU-only federation
 
 
 def drop_variables(x, p, n_desc, gen):
