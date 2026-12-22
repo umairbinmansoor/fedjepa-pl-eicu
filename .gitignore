@@ -15,7 +15,7 @@
 !/eicu/kaggle/**/kernel-metadata.json
 !/eicu/kaggle/grid/make_kernel.py
 !/eicu/kaggle/grid/bench.py
-!/manuscript_eicu/scripts/*.py
+!/manuscript_jhir/scripts/*.py
 
 # Aggregates only (means, bootstrap intervals, counts per federation); no per-stay or per-hospital records
 !/eicu/results_backup/analysis_eicu_h0_v1.json

@@ -1,15 +1,15 @@
-"""Build every LaTeX table of the eICU manuscript from the aggregate analysis files.
+"""Build every LaTeX table of the JHIR manuscript from the aggregate analysis files.
 
 Inputs (aggregate only, no patient-level values):
   eicu/results_backup/analysis_eicu_h0_ftx.json  pre-registered analysis plus exploratory Fed-TCN at 1%, horizon 0
   eicu/results_backup/analysis_eicu_h6_ftx.json  the same, horizon 6
-Run from the repository root:  python manuscript_eicu/scripts/make_tables.py
+Run from the repository root:  python manuscript_jhir/scripts/make_tables.py
 """
 import json
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUT = os.path.join(ROOT, "manuscript_eicu", "tables")
+OUT = os.path.join(ROOT, "manuscript_jhir", "tables")
 os.makedirs(OUT, exist_ok=True)
 R = {0: json.load(open(os.path.join(ROOT, "eicu", "results_backup", "analysis_eicu_h0_ftx.json"))),
      6: json.load(open(os.path.join(ROOT, "eicu", "results_backup", "analysis_eicu_h6_ftx.json")))}
@@ -55,32 +55,93 @@ GROUPS = [
     ("Non-private references", ["Pooled-JEPA-PL", "Pooled-XGB"]),
 ]
 
-# ---- Table 2: all methods at the 3% budget, both horizons -------------------------------
-rows = []
-for g, ms in GROUPS:
-    rows.append(f"\\multicolumn{{9}}{{l}}{{\\emph{{{g}}}}}\\\\")
-    for m in ms:
-        cells = []
-        for h in (0, 6):
-            cells += [mean(summ(h, "all", 0.03, m, "auprc")), mean(summ(h, "all", 0.03, m, "auroc")),
-                      mean(summ(h, "all", 0.03, m, "slope"), 2), mean(summ(h, "all", 0.03, m, "ext_auroc"))]
-        rows.append(f"\\quad {m} & " + " & ".join(cells) + "\\\\")
-write("tab_main.tex", r"""\begin{table*}[t]
+# ---- All methods at the 3% budget: horizon 0 in the main text, horizon 6 in the supplement
+for h, name, lab in ((0, "tab_main.tex", "tab:main"), (6, "tabS_main_h6.tex", "tab:s-main6")):
+    rows = []
+    for g, ms in GROUPS:
+        rows.append(f"\\multicolumn{{7}}{{l}}{{\\emph{{{g}}}}}\\\\")
+        for m in ms:
+            cells = [mean(summ(h, "all", 0.03, m, k), d) for k, d in
+                     (("auprc", 3), ("hosp_auprc", 3), ("auroc", 3), ("slope", 2), ("ext_auprc", 3), ("ext_auroc", 3))]
+            rows.append(f"\\quad {m} & " + " & ".join(cells) + "\\\\")
+    when = "at onset (horizon 0)" if h == 0 else "6 hours before onset (horizon 6)"
+    prev = "0.112 in eICU and 0.291 in MIMIC-IV" if h == 0 else "0.114 in eICU and 0.287 in MIMIC-IV"
+    more = " Horizon 6 and all other budgets are in the Supplementary Information." if h == 0 else ""
+    write(name, r"""\begin{table}[t]
 \centering
-\caption{All methods at the pre-registered 3\% label budget, averaged over the 135 evaluation units (3 federation sizes $\times$ 3 federations $\times$ 5 folds $\times$ 3 label draws). eICU metrics are computed on held-out patients of the federation's hospitals; MIMIC-IV is the unseen external system, scored without recalibration. Prevalence (chance AUPRC) is 0.112 (h0) and 0.114 (h6) in eICU. Slope: calibration slope (1 is ideal). Local-XGB and Local-LR have no model for an unseen site. 95\% confidence intervals of every mean are in Supplementary Tables~S1--S3.}\label{tab:main}
-\small
-\resizebox{\textwidth}{!}{\begin{tabular}{lcccc@{\hskip 12pt}cccc}
+\caption{All methods at the 3\% label budget, """ + when + r""", averaged over the 135 evaluation units. Chance AUPRC (prevalence) is """ + prev + r""". Hospital-level AUPRC is averaged over hospitals. Slope is the calibration slope (1 is ideal). MIMIC-IV was scored without recalibration; models trained by single hospitals have no version for an unseen site.""" + more + r"""}\label{""" + lab + r"""}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
 \toprule
- & \multicolumn{4}{c}{Horizon 0 h (at onset)} & \multicolumn{4}{c}{Horizon 6 h (6 h before onset)}\\
-\cmidrule(lr){2-5}\cmidrule(lr){6-9}
- & \multicolumn{3}{c}{eICU} & MIMIC-IV & \multicolumn{3}{c}{eICU} & MIMIC-IV\\
-\cmidrule(lr){2-4}\cmidrule(lr){5-5}\cmidrule(lr){6-8}\cmidrule(lr){9-9}
-Method & AUPRC & AUROC & Slope & AUROC & AUPRC & AUROC & Slope & AUROC\\
+ & \multicolumn{4}{c}{eICU, held-out patients} & \multicolumn{2}{c}{MIMIC-IV, external}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}
+Method & \shortstack{AUPRC\\pooled} & \shortstack{AUPRC\\hospital-level} & \shortstack{AUROC\\pooled} & Slope & AUPRC & AUROC\\
 \midrule
 """ + "\n".join(rows) + r"""
 \bottomrule
-\end{tabular}}
-\end{table*}
+\end{tabular}
+\end{table}
+""")
+
+# ---- FedJEPA-PL minus Fed-TCN on every metric, at the budgets where Fed-TCN was run -----
+rows = []
+for h in (0, 6):
+    rows.append(f"\\multicolumn{{4}}{{l}}{{\\emph{{Horizon {h} h}}}}\\\\")
+    for met, lab in (("auprc", "eICU AUPRC, pooled"), ("auroc", "eICU AUROC, pooled"),
+                     ("hosp_auprc", "eICU AUPRC, hospital-level"), ("h2_auprc", "eICU AUPRC, zero-label hospitals"),
+                     ("ext_auprc", "MIMIC-IV AUPRC"), ("ext_auroc", "MIMIC-IV AUROC")):
+        qs = [pair(h, "all", fr, "Fed-TCN", met) for fr in (0.01, 0.03, 0.12)]
+        def two(q):
+            t = f"{q['mean']:+.3f}"
+            return f"\\textbf{{{t}}}" if (q["ci95"][0] > 0 or q["ci95"][1] < 0) else t
+        rows.append(f"\\quad {lab} & " + " & ".join(two(q) + (f" ($n={q['n']}$)" if met == "h2_auprc" else "") for q in qs) + "\\\\")
+        rows.append(" & " + " & ".join(f"{{[{q['ci95'][0]:+.3f}, {q['ci95'][1]:+.3f}]}}" for q in qs) + "\\\\[1pt]")
+write("tab_tcn.tex", r"""\begin{table}[t]
+\centering
+\caption{FedJEPA-PL minus Fed-TCN on every metric, at each budget where both were run. Values are mean paired differences over units with bootstrap 95\% CIs; bold marks intervals that exclude zero, and positive values favour FedJEPA-PL. The primary comparison is pooled eICU AUPRC at 3\%, horizon 0. All others are secondary and unadjusted for multiplicity. The 1\% column is exploratory. Zero-label hospitals: $n$ is the number of units that contain at least one; all other cells have $n=135$.}\label{tab:tcn}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+ & 1\% (exploratory) & 3\% & 12\%\\
+\midrule
+""" + "\n".join(rows) + r"""
+\bottomrule
+\end{tabular}
+\end{table}
+""")
+
+# ---- Simulated vs real hospitals. Simulated values: Table of the earlier study (three partitions).
+SIM = {"FedJEPA-PL": (0.429, 0.426, 0.446), "Fed-TCN": (0.316, 0.344, 0.320), "Raw-PL": (0.375, 0.374, 0.375),
+       "Fed-LR": (0.361, 0.362, 0.369), "Local-XGB": (0.122, 0.260, 0.142), "Pooled-XGB": (0.363, 0.397, 0.359),
+       "FedJEPA probe": (0.393, 0.425, 0.416)}
+rows = []
+for m in ("Fed-TCN", "Raw-PL", "Fed-LR", "Local-XGB", "FedJEPA probe", "Pooled-XGB"):
+    d = [a - b for a, b in zip(SIM["FedJEPA-PL"], SIM[m])]
+    rows.append(f"\\quad {m} & {min(d):+.3f} to {max(d):+.3f} & " + " & ".join(diff(pair(h, "all", 0.03, m, "auprc"), bold=False).replace(" [", " {[") + "}" for h in (0, 6)) + "\\\\")
+write("tab_contrast.tex", r"""\begin{table}[t]
+\centering
+\caption{The same method and comparators on simulated and on real hospitals, at the 3\% label budget. Simulated values are ranges over the three partitions of the earlier study, as differences of its mean AUPRCs. Real values are paired differences with 95\% CIs. $^{a}$ Per federation: mean (range) for simulated, median (range) for real. AUPRC depends on prevalence and label quality, so the signs and the ranking are more comparable than the sizes.}\label{tab:contrast}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lccc}
+\toprule
+ & Simulated (MIMIC-III) & \multicolumn{2}{c}{Real (eICU)}\\
+\cmidrule(lr){3-4}
+ & Horizon 0 & Horizon 0 & Horizon 6\\
+\midrule
+Hospitals & 5 & 5, 10, 20 & 5, 10, 20\\
+Stays; septic & 3,972; 8.9\% & 98,255; 11.2\% & 78,384; 11.4\%\\
+Labelled septic stays$^{a}$ & 8 (2--17) & 36 (11--90) & 29 (7--80)\\
+FedJEPA-PL, AUPRC & 0.426 to 0.446 & """ + mean(summ(0, "all", 0.03, "FedJEPA-PL", "auprc")) + " & " + mean(summ(6, "all", 0.03, "FedJEPA-PL", "auprc")) + r"""\\
+FedJEPA-PL, AUROC & 0.867 to 0.871 & """ + mean(summ(0, "all", 0.03, "FedJEPA-PL", "auroc")) + " & " + mean(summ(6, "all", 0.03, "FedJEPA-PL", "auroc")) + r"""\\
+\midrule
+\multicolumn{4}{l}{\emph{FedJEPA-PL minus comparator, AUPRC}}\\
+""" + "\n".join(rows) + r"""
+\bottomrule
+\end{tabular}
+\end{table}
 """)
 
 # ---- Table 3: primary comparison --------------------------------------------------------
@@ -98,15 +159,15 @@ cm0 = ", ".join(f"{k} {v:.3f}" for k, v in sorted(R[0]["primary"]["comparator_me
 cm6 = ", ".join(f"{k} {v:.3f}" for k, v in sorted(R[6]["primary"]["comparator_means"].items(), key=lambda x: -x[1]))
 write("tab_primary.tex", r"""\begin{table}[t]
 \centering
-\caption{Pre-registered primary comparison: FedJEPA-PL minus the best privacy-preserving comparator without JEPA (eICU AUPRC, 3\% budget). The best comparator was chosen on the mean over all 135 units and was Fed-TCN at both horizons (comparator means, h0: """ + cm0 + "; h6: " + cm6 + r"""). Differences are paired within units; brackets give the bootstrap 95\% CI of the mean difference; bold marks intervals that exclude zero. Win: share of units in which FedJEPA-PL is better. The per-$K$ rows are secondary.}\label{tab:primary}
-\small
-\resizebox{\textwidth}{!}{\begin{tabular}{llcccc}
+\caption{Primary comparison: FedJEPA-PL minus the best privacy-preserving comparator without JEPA (eICU AUPRC, 3\% budget). The best comparator was chosen on the mean over all 135 units and was Fed-TCN at both horizons (comparator means, h0: """ + cm0 + "; h6: " + cm6 + r"""). Differences are paired within units; brackets give the bootstrap 95\% CI of the mean difference; bold marks intervals that exclude zero. Win: share of units in which FedJEPA-PL is better. The per-$K$ rows are secondary.}\label{tab:primary}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llcccc}
 \toprule
  & Units & FedJEPA-PL & Fed-TCN & Difference [95\% CI] & Win\\
 \midrule
 """ + "\n".join(rows) + r"""
 \bottomrule
-\end{tabular}}
+\end{tabular}
 \end{table}
 """)
 
@@ -181,7 +242,7 @@ for met, lab in (("auprc", "eICU AUPRC"), ("ext_auroc", "MIMIC-IV AUROC"), ("hos
             rows.append(f"\\quad {m} & " + " & ".join(cells) + "\\\\")
     write(f"tabS_{met}.tex", r"""\begin{table*}[p]
 \centering
-\caption{""" + lab + r""" by label budget, mean over units with bootstrap 95\% CI, all federation sizes pooled. Fed-TCN was pre-registered at 3, 12 and 100\%; its 1\% values are exploratory. Pseudo-labelling methods have no 100\% condition.}
+\caption{""" + lab + r""" by label budget, mean over units with bootstrap 95\% CI, all federation sizes pooled. Fed-TCN was pre-specified at 3, 12 and 100\%; its 1\% values are exploratory. Pseudo-labelling methods have no 100\% condition.}
 \scriptsize
 \resizebox{\textwidth}{!}{\begin{tabular}{lcccccc}
 \toprule
