@@ -66,7 +66,7 @@ for h, name, lab in ((0, "tab_main.tex", "tab:main"), (6, "tabS_main_h6.tex", "t
             rows.append(f"\\quad {m} & " + " & ".join(cells) + "\\\\")
     when = "at onset (horizon 0)" if h == 0 else "6 hours before onset (horizon 6)"
     prev = "0.112 in eICU and 0.291 in MIMIC-IV" if h == 0 else "0.114 in eICU and 0.287 in MIMIC-IV"
-    more = " Horizon 6 and all other budgets are in the Supplementary Information." if h == 0 else ""
+    more = " Horizon 6 and all other budgets are in Online Resource 1." if h == 0 else ""
     write(name, r"""\begin{table}[t]
 \centering
 \caption{All methods at the 3\% label budget, """ + when + r""", averaged over the 135 evaluation units. Chance AUPRC (prevalence) is """ + prev + r""". Hospital-level AUPRC is averaged over hospitals. Slope is the calibration slope (1 is ideal). MIMIC-IV was scored without recalibration; models trained by single hospitals have no version for an unseen site.""" + more + r"""}\label{""" + lab + r"""}
@@ -122,7 +122,7 @@ for m in ("Fed-TCN", "Raw-PL", "Fed-LR", "Local-XGB", "FedJEPA probe", "Pooled-X
     rows.append(f"\\quad {m} & {min(d):+.3f} to {max(d):+.3f} & " + " & ".join(diff(pair(h, "all", 0.03, m, "auprc"), bold=False).replace(" [", " {[") + "}" for h in (0, 6)) + "\\\\")
 write("tab_contrast.tex", r"""\begin{table}[t]
 \centering
-\caption{The same method and comparators on simulated and on real hospitals, at the 3\% label budget. Simulated values are ranges over the three partitions of the earlier study, as differences of its mean AUPRCs. Real values are paired differences with 95\% CIs. $^{a}$ Per federation: mean (range) for simulated, median (range) for real. AUPRC depends on prevalence and label quality, so the signs and the ranking are more comparable than the sizes.}\label{tab:contrast}
+\caption{The same method and comparators on simulated and on real hospitals, at the 3\% label budget. Simulated values are ranges over the three partitions of the earlier study, as differences of its mean AUPRCs. Real values are paired differences with 95\% CIs. AUPRC depends on prevalence and label quality, so the signs and the ranking are more comparable than the sizes. Source of the simulated values: the authors' earlier manuscript, unpublished (Section~\ref{sec:intro}).}\label{tab:contrast}
 \footnotesize
 \setlength{\tabcolsep}{2.5pt}
 \begin{tabular}{lccc}
@@ -141,6 +141,7 @@ FedJEPA-PL, AUROC & 0.867 to 0.871 & """ + mean(summ(0, "all", 0.03, "FedJEPA-PL
 """ + "\n".join(rows) + r"""
 \bottomrule
 \end{tabular}
+\par\smallskip\raggedright\footnotesize $^{a}$ Per federation: mean (range) for simulated, median (range) for real
 \end{table}
 """)
 
@@ -150,7 +151,7 @@ for h in (0, 6):
     p = R[h]["primary"]
     best = p["best_comparator"]
     for lab, c in [("All ($n=135$)", p["all_K"])] + [(f"$K={K}$ ($n=45$)", p["by_K"][str(K)]) for K in (5, 10, 20)]:
-        rows.append(f"{'h' + str(h) if lab.startswith('All') else ''} & {lab} & "
+        rows.append(f"{h if lab.startswith('All') else ''} & {lab} & "
                     f"{mean(summ(h, 'all' if lab.startswith('All') else lab.split('=')[1].split('$')[0], 0.03, 'FedJEPA-PL', 'auprc'))} & "
                     f"{mean(summ(h, 'all' if lab.startswith('All') else lab.split('=')[1].split('$')[0], 0.03, best, 'auprc'))} & "
                     f"{diff(c)} & {c['win_rate']:.2f}\\\\")
@@ -159,11 +160,11 @@ cm0 = ", ".join(f"{k} {v:.3f}" for k, v in sorted(R[0]["primary"]["comparator_me
 cm6 = ", ".join(f"{k} {v:.3f}" for k, v in sorted(R[6]["primary"]["comparator_means"].items(), key=lambda x: -x[1]))
 write("tab_primary.tex", r"""\begin{table}[t]
 \centering
-\caption{Primary comparison: FedJEPA-PL minus the best privacy-preserving comparator without JEPA (eICU AUPRC, 3\% budget). The best comparator was chosen on the mean over all 135 units and was Fed-TCN at both horizons (comparator means, h0: """ + cm0 + "; h6: " + cm6 + r"""). Differences are paired within units; brackets give the bootstrap 95\% CI of the mean difference; bold marks intervals that exclude zero. Win: share of units in which FedJEPA-PL is better. The per-$K$ rows are secondary.}\label{tab:primary}
+\caption{Primary comparison: FedJEPA-PL minus the best privacy-preserving comparator without JEPA (eICU AUPRC, 3\% budget). The best comparator was chosen on the mean over all 135 units and was Fed-TCN at both horizons (comparator means, horizon 0: """ + cm0 + "; horizon 6: " + cm6 + r"""). Differences are paired within units; brackets give the bootstrap 95\% CI of the mean difference; bold marks intervals that exclude zero. Win: share of units in which FedJEPA-PL is better. The per-$K$ rows are secondary.}\label{tab:primary}
 \footnotesize\setlength{\tabcolsep}{4pt}
 \begin{tabular}{llcccc}
 \toprule
- & Units & FedJEPA-PL & Fed-TCN & Difference [95\% CI] & Win\\
+Horizon & Units & FedJEPA-PL & Fed-TCN & Difference [95\% CI] & Win\\
 \midrule
 """ + "\n".join(rows) + r"""
 \bottomrule

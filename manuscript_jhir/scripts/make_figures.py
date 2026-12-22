@@ -35,9 +35,9 @@ def get(h, K, fr, m, met):
 
 
 # ---- Figure 2: performance against label budget -----------------------------------------
-fig, axes = plt.subplots(2, 2, figsize=(6.85, 5.0), sharex=True)
+fig, axes = plt.subplots(2, 2, figsize=(4.685, 4.6), sharex=True)
 for c, h in enumerate((0, 6)):
-    for r, (met, ylab) in enumerate((("auprc", "eICU AUPRC"), ("ext_auroc", "MIMIC-IV AUROC (external)"))):
+    for r, (met, ylab) in enumerate((("auprc", "eICU AUPRC"), ("ext_auroc", "MIMIC-IV AUROC"))):
         ax = axes[r, c]
         ax.grid(axis="y", color=GRID, lw=0.6)
         ax.set_axisbelow(True)
@@ -47,7 +47,7 @@ for c, h in enumerate((0, 6)):
             xs = [x for x, _ in pts]
             ax.fill_between(xs, [v["ci95"][0] for _, v in pts], [v["ci95"][1] for _, v in pts], color=col, alpha=0.15, lw=0)
             ax.plot(xs, [v["mean"] for _, v in pts], ls, color=col, lw=2 if name == "FedJEPA-PL" else 1.4,
-                    marker=MARK[name], ms=5, mec="white", mew=0.8, label=name, zorder=3 if name == "FedJEPA-PL" else 2)
+                    marker=MARK[name], ms=4.5, mec="white", mew=0.8, label=name, zorder=3 if name == "FedJEPA-PL" else 2)
         ax.axvline(3, color=INK2, lw=0.6, ls=":")
         ax.set_xscale("log")
         ax.set_xticks([1, 3, 6, 12, 25, 100])
@@ -55,7 +55,7 @@ for c, h in enumerate((0, 6)):
         ax.set_xticks([], minor=True)
         ax.text(0.02, 0.97, "abcd"[2 * r + c], transform=ax.transAxes, fontsize=10, fontweight="bold", color=INK, va="top")
         if r == 1:
-            ax.set_xlabel("Labelled stays per hospital (%)")
+            ax.set_xlabel("Labelled stays (%)")
         if c == 0:
             ax.set_ylabel(ylab)
 for r in range(2):  # shared y range per row so the horizons compare directly
@@ -67,14 +67,14 @@ for c in range(2):
     axes[0, c].text(3.15, axes[0, c].get_ylim()[1], "primary\nbudget", fontsize=8, color=INK2, va="top")
 h_, l_ = axes[0, 0].get_legend_handles_labels()
 fig.legend(h_, [x if x != "Pooled-XGB" else "Pooled-XGB (non-private)" for x in l_], loc="lower center",
-           ncol=5, frameon=False, fontsize=8, columnspacing=1.2, handletextpad=0.5, bbox_to_anchor=(0.5, -0.01))
-fig.tight_layout(rect=(0, 0.05, 1, 1))
+           ncol=3, frameon=False, fontsize=8, columnspacing=1.2, handletextpad=0.5, bbox_to_anchor=(0.5, -0.01))
+fig.tight_layout(rect=(0, 0.085, 1, 1))
 for ext in ("pdf", "png"):
-    fig.savefig(os.path.join(OUT, f"fig_budget.{ext}"), dpi=300, bbox_inches="tight")
+    fig.savefig(os.path.join(OUT, f"Fig2.{ext}"), dpi=300)
 plt.close(fig)
 
-# ---- Figure 3: primary comparison by federation size ------------------------------------
-fig, ax = plt.subplots(figsize=(4.6, 2.6))
+# ---- Figure 1: primary comparison by federation size ------------------------------------
+fig, ax = plt.subplots(figsize=(4.685, 2.7))
 rows = ["all", "5", "10", "20"]
 labels = ["All units (primary)", "K = 5", "K = 10", "K = 20"]
 for i, key in enumerate(rows):
@@ -95,6 +95,6 @@ ax.set_xticks([-0.02, -0.01, 0, 0.01, 0.02])
 ax.legend(frameon=False, fontsize=8, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
 fig.tight_layout()
 for ext in ("pdf", "png"):
-    fig.savefig(os.path.join(OUT, f"fig_primary.{ext}"), dpi=300, bbox_inches="tight")
+    fig.savefig(os.path.join(OUT, f"Fig1.{ext}"), dpi=300)
 plt.close(fig)
 print("figures written to", OUT)
