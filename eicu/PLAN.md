@@ -4,7 +4,7 @@ Status: draft, 17 Dec 2026. The decisions taken so far are marked **[decided]**;
 
 ## 1. Goal
 
-This is a new, stand-alone paper **[decided]**. It tests federated label transfer on real hospitals instead of hospitals simulated from one database. Possible targets are IEEE JBHI or npj Digital Medicine.
+This is a new, stand-alone paper **[decided]**. It tests federated label transfer on real hospitals instead of hospitals simulated from one database.
 
 The paper tests four claims, set before any eICU result is seen:
 
